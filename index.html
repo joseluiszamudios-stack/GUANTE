@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MENSAJE DEL GUANTES ASISTENTE</title>
+  <style>
+    body {
+      font-family: "Segoe UI", sans-serif;
+      background: linear-gradient(120deg, #1d3557, #457b9d);
+      color: white;
+      text-align: center;
+      padding: 40px;
+    }
+
+    h1 {
+      margin-bottom: 20px;
+    }
+
+    #panel {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 15px;
+      padding: 25px;
+      max-width: 500px;
+      margin: auto;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+    }
+
+    #palabraBox {
+      width: 90%;
+      height: 100px;
+      font-size: 1.8em;
+      text-align: center;
+      padding: 15px;
+      border-radius: 10px;
+      border: none;
+      outline: none;
+      margin-bottom: 15px;
+      background: #f1faee;
+      color: #1d3557;
+      font-weight: bold;
+      resize: none;
+    }
+
+    button {
+      background-color: #e63946;
+      border: none;
+      border-radius: 10px;
+      color: white;
+      padding: 10px 25px;
+      font-size: 1.1em;
+      cursor: pointer;
+      transition: background 0.2s;
+      margin: 5px;
+    }
+
+    button:hover {
+      background-color: #d62839;
+    }
+
+    #status {
+      margin-top: 20px;
+      font-style: italic;
+    }
+
+    .desc {
+      margin-bottom: 15px;
+      font-size: 0.9em;
+      opacity: 0.8;
+    }
+
+    #flujoImg {
+     margin-top: 25px;
+     width: 90%;
+     max-width: 400px;
+     border-radius: 10px;
+     box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    }
+
+  </style>
+  
+  <script type="module">
+  import { createClient } from 'https://esm.sh/@supabase/supabase-js';
+
+  const SUPABASE_URL = 'https://ldqdrfrixsnjzqgcpmdc.supabase.co';
+  const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxkcWRyZnJpeHNuanpxZ2NwbWRjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEwOTY4MDcsImV4cCI6MjA3NjY3MjgwN30.izWhvAlgNgc-mrmGu-cw-6zegoVrIKXN41QsTdl5zek';
+  const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const ESP32_URL = "http://192.168.1.50";
+  const palabraBox = document.getElementById('palabraBox');
+  const statusEl = document.getElementById('status');
+
+  let ultimoId = 0;
+  let intervaloLectura = null; // referencia al setInterval
+
+  // 🔹 Función para leer datos nuevos
+  async function leerDatos() {
+    const { data, error } = await supabase
+      .from('LETRAS')
+      .select('*')
+      .order('id', { ascending: true })
+      .gt('id', ultimoId);
+
+    if (error) {
+      console.error(error);
+      statusEl.innerText = '⚠️ Error leyendo Supabase';
+      return;
+    }
+
+    if (data.length > 0) {
+      ultimoId = data[data.length - 1].id;
+      const nuevasLetras = data.map(d => d.LETRA).join('');
+      palabraBox.value += nuevasLetras;
+    }
+  }
+
+  // 🔹 Iniciar lectura automática
+  function iniciarLectura() {
+    if (intervaloLectura) return; // evita duplicar intervalos
+    leerDatos();
+    intervaloLectura = setInterval(leerDatos, 2000);
+  }
+
+  // 🔹 Detener lectura automática
+  function detenerLectura() {
+    if (intervaloLectura) {
+      clearInterval(intervaloLectura);
+      intervaloLectura = null;
+    }
+  }
+
+  
+  // 🔹 Enviar orden de emergencia a Supabase
+  async function enviarSenal() {
+  statusEl.innerText = '🚨 Enviando orden de emergencia a Supabase...';
+  try {
+    const { error } = await supabase
+      .from('ordenes')
+      .insert([{ accion: 'emergencia', ejecutado: false }]);
+
+    if (error) {
+      console.error(error);
+      statusEl.innerText = '⚠️ Error al enviar orden a Supabase';
+    } else {
+      statusEl.innerText = '✅ Orden de emergencia enviada correctamente';
+    }
+  } catch (error) {
+    console.error(error);
+    statusEl.innerText = '❌ Error al conectar con Supabase';
+  }
+ }
+ // 🔹 Enviar señal al ESP32 paara apagar
+ async function apagarSenal() {
+  statusEl.innerText = '🟢 Enviando orden de apagar...';
+  try {
+    const { error } = await supabase
+      .from('ordenes')
+      .insert([{ accion: 'parar', ejecutado: false }]);
+
+    if (error) {
+      console.error(error);
+      statusEl.innerText = '⚠️ Error al enviar orden de apagar';
+    } else {
+      statusEl.innerText = '✅ Orden de apagar enviada correctamente';
+    }
+  } catch (error) {
+    console.error(error);
+    statusEl.innerText = '❌ Error al conectar con Supabase';
+  }
+}
+
+
+
+  // 🔹 Limpiar caja y Supabase
+  async function limpiarCaja() {
+    detenerLectura(); // 🚫 detener por completo la lectura
+    palabraBox.value = '';
+    statusEl.innerText = '🧹 Limpiando palabra...';
+
+    const { error } = await supabase
+      .from('LETRAS')
+      .delete()
+      .neq('LETRA', '');
+
+    if (error) {
+      console.error(error);
+      statusEl.innerText = '❌ Error limpiando Supabase';
+    } else {
+      statusEl.innerText = '✅ Palabra limpiada completamente';
+      ultimoId = 0;
+
+      // ⏳ Esperar un segundo antes de reanudar lectura
+      setTimeout(() => {
+        iniciarLectura();
+      }, 1000);
+    }
+  }
+
+  // 🔹 Hacer accesibles las funciones
+  window.enviarSenal = enviarSenal;
+  window.limpiarCaja = limpiarCaja;
+  window.apagarSenal = apagarSenal;
+
+
+  // 🔹 Inicia la lectura al cargar la página
+  iniciarLectura();
+</script>
+
+</head>
+
+<body>
+  <h1>🧤 Panel del Guante Inteligente</h1>
+
+  <img src="guante.png" alt="Logo del proyecto" width="150" style="margin-bottom: 15px; border-radius: 10px;">
+
+  <div id="panel">
+    <div class="desc">Este panel muestra la palabra recibida desde Supabase.<br>El botón de abajo envía una señal al ESP32 (modo emergencia o acción).</div>
+    
+    <textarea id="palabraBox" readonly placeholder="Esperando palabra..."></textarea>
+    <br>
+    <button onclick="enviarSenal()">🚨 Botón de emergencia</button>
+    <button onclick="apagarSenal()">🟢 Apagar emergencia</button>
+    <button onclick="limpiarCaja()">🧹 Limpiar palabra</button>
+    <div id="status"></div>
+    <img src="flujo1.png" alt="Flujo de trabajo ESP32 - Supabase - Vercel" id="flujoImg">
+  </div>
+</body>
+</html>
